@@ -8,7 +8,7 @@
 #' @param k A single finite whole number of studies, at least 3.
 #' @param tau Estimated between-study standard deviation, finite and non-negative.
 #'   Supply `sqrt(tau2)` if your estimate is a variance.
-#' @param design `"extended"` (864 conditions, K = 5 to 800) or `"original"`
+#' @param design `"extended"` (864 conditions, K = 5 to 800), or `"carter"` / `"original"`
 #'   (432 conditions, K = 10 to 100, based on Carter et al., 2019).
 #' @param qrp `"all"`, `"without"` (none), or `"with"` (medium/high).
 #' @param universe Legacy additional filter: `"all"` or `"pb_only"` (QRP or
@@ -67,6 +67,7 @@ pbias_closest <- function(k, tau, design = c("extended", "original"),
   if (!is.numeric(tau) || length(tau) != 1L || !is.finite(tau) || tau < 0) {
     stop("tau must be one finite, non-negative estimated standard deviation; use sqrt(tau2) for a variance.", call. = FALSE)
   }
+  if (identical(design, "carter")) design <- "original"
   design <- match.arg(design); qrp <- match.arg(qrp)
   universe <- match.arg(universe); pooling <- match.arg(pooling)
   censoring <- match.arg(censoring)
@@ -124,7 +125,7 @@ pbias_closest <- function(k, tau, design = c("extended", "original"),
   }
   structure(list(matches = matches, performance = perf, summary = summary, candidates = candidates, notes = notes,
     meta = c(list(k = k, tau = tau, design = design, qrp = qrp, universe = universe, pooling = "none",
-                  censoring = censoring, package_version = "0.4.1", n_candidates = nrow(candidates),
+                  censoring = censoring, package_version = as.character(utils::packageVersion("pbiasr")), n_candidates = nrow(candidates),
                   searched_k = searched_k, searched_counts = stats::setNames(as.integer(searched_counts), searched_k),
                   n_searched = sum(searched_counts),
                   summary_weighting = "Mean TPR across selected biased conditions; mean FPR across selected unbiased conditions; equal weight per class; complete rates required",
@@ -168,7 +169,7 @@ pbias_closest <- function(k, tau, design = c("extended", "original"),
 print.pbias_closest_result <- function(x, ...) {
   cat("Closest individual simulation conditions\n")
   cat(sprintf("K = %s; estimated tau = %.6g; tau-squared = %.6g\n", x$meta$k, x$meta$tau, x$meta$tau^2))
-  cat(sprintf("%s design | QRP: %s | Censoring: %s\n", x$meta$design, x$meta$qrp, x$meta$censoring))
+  cat(sprintf("%s design | QRP: %s | Censoring: %s\n", if (x$meta$design == "original") "Carter" else "Extended", x$meta$qrp, x$meta$censoring))
   cat(sprintf("%s eligible conditions; %s searched at K = %s.\n", x$meta$n_candidates, x$meta$n_searched, paste(x$meta$searched_k, collapse = ", ")))
   m <- x$matches
   print(data.frame(Match = m$match_id, K = m$K, Mean_tau = round(m$mean_tau, 6), Mean_tau2 = round(m$mean_tau2, 6),

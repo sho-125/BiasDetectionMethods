@@ -11,7 +11,8 @@ pbias_table(
   study_id = NULL,
   alpha = 0.05,
   sort_by_rank = TRUE,
-  ranking_metric = c("logit_distance", "balanced_accuracy")
+  ranking_metric = c("logit_distance", "balanced_accuracy"),
+  result_set = "tau_carter"
 )
 }
 \arguments{
@@ -36,6 +37,10 @@ results by the selected ranking metric for the detected paper case.}
 publication-bias results when \code{sort_by_rank = TRUE}. Use
 \code{"logit_distance"} (default) or \code{"balanced_accuracy"}.
 Short aliases \code{"ldist"} and \code{"ba"} are also accepted.}
+
+\item{result_set}{Simulation result set: \code{"tau_carter"} (default),
+\code{"tau_extended"}, \code{"i2_carter"}, or \code{"i2_extended"}.
+See \code{pbias_guidance()} for the corresponding recommendations.}
 }
 \value{
 An object of class \code{pbias_result} with elements:
@@ -43,7 +48,7 @@ An object of class \code{pbias_result} with elements:
     \item \code{bias_summary}: one row per paper method, with publication-bias p-values.
     \item \code{publication_table}: formatted display table of publication-bias tests.
     \item \code{decision_rule}: practical decision-rule recommendation used to mark methods with \code{***}.
-    \item \code{case}: the paper case based on number of studies and I-squared.
+    \item \code{case}: the selected result set's size/heterogeneity cell, including estimated tau and I-squared.
     \item \code{interpretation}: short interpretation text for the publication-bias tests.
     \item \code{meta}: run metadata.
   }
@@ -51,10 +56,21 @@ An object of class \code{pbias_result} with elements:
 \description{
 Run publication-bias methods for a meta-analysis
 }
+\details{
+The default is Size x Tau (Carter), using 432 simulation conditions.
+  Tau cutoffs assume Cohen's d units; use an I-squared result set for other
+  effect-size scales. The Carter tau grouping uses tau specified in the
+  simulations; the user's ML estimate is used as a proxy. Rankings use All
+  Censoring / All QRP. Recommendations follow the selected result set and an
+  eligible alternative is used if the primary is unavailable. P-values are
+  retained for unranked methods, but their bias-decision flags are blank.
+  Select a method before inspecting p-values; the 21 tests are not a licence
+  to choose the smallest p-value. Use \code{pbias_rerank()} to change the
+  result set or sort metric without rerunning tests.
+}
 \examples{
-yi <- c(0.20, 0.35, 0.10, 0.42, 0.30, 0.28)
-sei <- c(0.10, 0.12, 0.15, 0.11, 0.09, 0.13)
-out <- pbias_table(yi, sei)
+d <- pbias_sample_data(k = 50)
+out <- pbias_table(d$eff, d$se, obs = d$obs)
 print(out)
 
 }

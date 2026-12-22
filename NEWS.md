@@ -1,3 +1,15 @@
+# pbiasr 0.5.0
+
+- Made Size x Tau (Carter) the default for `pbias_table()`, matching the revised app.
+- Added `result_set` selection for all four Carter/Extended tau/I-squared sets, with their exact classification boundaries and saved applicability flags.
+- Added `pbias_guidance()` and `pbias_rerank()` so the package and app share recommendation tables, fallback decisions and rankings without refitting tests.
+- Recommendations now follow the selected set, require a valid p-value and eligible simulation performance, and use an eligible alternative when needed.
+- Unranked methods retain p-values but have blank bias-decision flags. Console output names the selected set, tau estimate, scale limitations and matching-cell caveats.
+- Bundled the same four validated result sets as the app. The 21 bias-test implementations and numerical p-values are unchanged.
+- Added the same 10-, 50- and 100-study app examples through `pbias_sample_data(k=...)`, preserving the legacy examples.
+- Added `design="carter"` as an alias for the closest lookup's Original subset.
+- Closest-condition matching retains the app's Extended / All QRP / All Censoring defaults and its existing individual-condition matching.
+
 # pbiasr 0.4.1
 
 - Replaced the generic Role column in printed closest-condition results with Bias, stating the exact QRP and Censoring levels (for example, `QRP = None & Censoring = High`). The explicit label is also available as `matches$bias` and `candidates$bias`.

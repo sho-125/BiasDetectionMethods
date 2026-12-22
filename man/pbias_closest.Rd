@@ -20,7 +20,7 @@ pbias_closest(
 \item{tau}{Estimated between-study standard deviation, finite and non-negative.
 Supply `sqrt(tau2)` if your estimate is a variance.}
 
-\item{design}{`"extended"` (864 conditions, K = 5 to 800) or `"original"`
+\item{design}{`"extended"` (864 conditions, K = 5 to 800), or `"carter"` / `"original"`
 (432 conditions, K = 10 to 100, based on Carter et al., 2019).}
 
 \item{qrp}{`"all"`, `"without"` (none), or `"with"` (medium/high).}

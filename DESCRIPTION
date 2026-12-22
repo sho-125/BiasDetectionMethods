@@ -1,12 +1,13 @@
 Package: pbiasr
 Type: Package
 Title: Publication Bias Testing for Meta-Analysis
-Version: 0.4.1
+Version: 0.5.0
 Authors@R: person(given = "OpenAI", family = "Assistant", role = c("aut", "cre"), email = "noreply@example.com")
 Description: Runs a unified set of publication-bias tests for meta-analysis and returns
     raw machine-readable publication-bias results together with a formatted display
-    table. Results are classified into the paper's size-by-I-squared cases and
-    sorted by the corresponding Logit Distance or Balanced Accuracy ranking. Estimated effects
+    table. Uses Carter tau as the default simulation result set, with optional
+    Extended tau and Carter or Extended I-squared rankings and recommendations.
+    Results are sorted by Logit Distance or Balanced Accuracy. Estimated effects
     and model-parameter estimates are intentionally not reported. The main
     interface requires only effect sizes and their standard errors. Methods that
     additionally need study-level sample size proxies can use the optional 'obs'

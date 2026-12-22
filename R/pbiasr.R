@@ -14,32 +14,46 @@
 #'   intervals around 1.96. PSST/TESS retain their paper-defined 0.05 thresholds.
 #' @param sort_by_rank Logical. If \code{TRUE}, sort the displayed publication-bias
 #'   results by the selected ranking metric for the detected paper case.
+#' @param result_set Simulation result set: \code{"tau_carter"} (default),
+#'   \code{"tau_extended"}, \code{"i2_carter"}, or \code{"i2_extended"}.
+#'   See \code{pbias_guidance()} for the corresponding recommendations.
 #' @param ranking_metric Character. Ranking metric used to sort the displayed
 #'   publication-bias results when \code{sort_by_rank = TRUE}. Use
 #'   \code{"logit_distance"} (default) or \code{"balanced_accuracy"}.
 #'   Short aliases \code{"ldist"} and \code{"ba"} are also accepted.
 #'
+#' @details The default is Size x Tau (Carter), using 432 simulation conditions.
+#'   Tau cutoffs assume Cohen's d units; use an I-squared result set for other
+#'   effect-size scales. The Carter tau grouping uses tau specified in the
+#'   simulations; the user's ML estimate is used as a proxy. Rankings use All
+#'   Censoring / All QRP. Recommendations follow the selected result set and an
+#'   eligible alternative is used if the primary is unavailable. P-values are
+#'   retained for unranked methods, but their bias-decision flags are blank.
+#'   Select a method before inspecting p-values; the 21 tests are not a licence
+#'   to choose the smallest p-value. Use \code{pbias_rerank()} to change the
+#'   result set or sort metric without rerunning tests.
 #' @return An object of class \code{pbias_result} with elements:
 #'   \itemize{
 #'     \item \code{bias_summary}: one row per paper method, with publication-bias p-values.
 #'     \item \code{publication_table}: formatted display table of publication-bias tests.
 #'     \item \code{decision_rule}: practical decision-rule recommendation used to mark methods with \code{***}.
-#'     \item \code{case}: the paper case based on number of studies and I-squared.
+#'     \item \code{case}: the selected result set's size/heterogeneity cell, including estimated tau and I-squared.
 #'     \item \code{interpretation}: short interpretation text for the publication-bias tests.
 #'     \item \code{meta}: run metadata.
 #'   }
 #'
 #' @examples
-#' yi <- c(0.20, 0.35, 0.10, 0.42, 0.30, 0.28)
-#' sei <- c(0.10, 0.12, 0.15, 0.11, 0.09, 0.13)
-#' out <- pbias_table(yi, sei)
+#' d <- pbias_sample_data(k = 50)
+#' out <- pbias_table(d$eff, d$se, obs = d$obs)
 #' print(out)
 #'
 #' @export
 pbias_table <- function(yi, sei, obs = NULL, study_id = NULL, alpha = 0.05,
                         sort_by_rank = TRUE,
-                        ranking_metric = c("logit_distance", "balanced_accuracy")) {
+                        ranking_metric = c("logit_distance", "balanced_accuracy"),
+                        result_set = "tau_carter") {
   ranking_metric <- .match_ranking_metric(ranking_metric)
+  result_set <- .match_result_set(result_set)
   .validate_inputs(yi, sei, obs, study_id, alpha, sort_by_rank, ranking_metric)
   
   n <- length(yi)
@@ -87,8 +101,11 @@ pbias_table <- function(yi, sei, obs = NULL, study_id = NULL, alpha = 0.05,
   
   # Baseline random-effects model (not counted among the 21 paper methods)
   baseline <- .fit_baseline_re(dt)
-  case_info <- .classify_meta_case(n, baseline$model)
-  performance_rank <- .type1_performance_table(case_info$code)
+  heterogeneity <- list(
+    i2 = if (is.null(baseline$model)) NA_real_ else as.numeric(baseline$model$I2) / 100,
+    tau = if (is.null(baseline$model)) NA_real_ else sqrt(as.numeric(baseline$model$tau2)))
+  case_info <- .classify_result_case(n, heterogeneity$i2, heterogeneity$tau, .result_catalog()[[result_set]])
+  performance_rank <- NULL
   
   # EGGER1 - FE
   res <- .fit_egger_fe(dt)
@@ -161,7 +178,7 @@ pbias_table <- function(yi, sei, obs = NULL, study_id = NULL, alpha = 0.05,
   
   bias_summary <- do.call(rbind, bias_rows)
   row.names(bias_summary) <- NULL
-  decision_rule <- .practical_decision_rule(case_info, bias_summary)
+  decision_rule <- NULL
   
   out <- list(
     bias_summary = .make_bias_summary(bias_summary),
@@ -185,13 +202,15 @@ pbias_table <- function(yi, sei, obs = NULL, study_id = NULL, alpha = 0.05,
       sort_by_rank = sort_by_rank,
       ranking_metric = ranking_metric,
       ranking_metric_label = .ranking_metric_label(ranking_metric),
-      performance_source = "Performance tables from the publication bias paper",
+      result_set = result_set,
+      heterogeneity = heterogeneity,
+      performance_source = .result_catalog()[[result_set]]$label,
       recommendation_marker = "***",
       timestamp = Sys.time()
     )
   )
   class(out) <- "pbias_result"
-  out
+  pbias_rerank(out, result_set, ranking_metric, sort_by_rank)
 }
 
 #' @export
@@ -213,10 +232,12 @@ print.pbias_result <- function(x, digits = 3, ...) {
   cat("Null hypothesis: no bias\n")
   cat("\n")
   cat("Studies       : ", x$meta$n_studies, "\n", sep = "")
+  cat("Result set    : ", x$meta$performance_source, "\n", sep = "")
+  cat("Tau           : ", .format_num(x$case$tau, digits), "\n", sep = "")
   cat("I-squared     : ", .format_num(x$case$i2, digits), "\n", sep = "")
   cat("obs supplied  : ", if (isTRUE(x$meta$has_obs)) "yes" else "no", "\n", sep = "")
   if (!is.null(x$case)) {
-    cat("Paper case    : ", .format_case_value(x$case, digits = digits), "\n", sep = "")
+    cat("Simulation cell: ", .format_case_value(x$case, digits = digits), "\n", sep = "")
   }
   if (!is.null(x$decision_rule)) {
     cat("Decision rule : ", .format_decision_rule_value(x$decision_rule), "\n", sep = "")
@@ -386,15 +407,19 @@ print.pbias_result <- function(x, digits = 3, ...) {
     "* Some tests were excluded from the rankings because the data conditions did not satisfy their applicability requirements or because they exhibited substantial convergence problems.\n",
     "Note: The estimated p-value is calculated from the user's data.",
     paste0(
-      "Balanced Accuracy and Logit Distance are based on the results from OUR BIAS paper for ",
+      "Balanced Accuracy and Logit Distance use All Censoring / All QRP in ",
+      x$meta$performance_source, "; ",
       case_text,
       "."
     ),
     paste0("Rows are sorted by ", ranking_label, " when sort_by_rank = TRUE."),
     ranking_hint,
-    "A small p-value indicates evidence of bias.",
+    "A small p-value indicates evidence of bias. Unranked or unavailable methods have no bias-decision flag.",
+    "Tau thresholds assume Cohen's d; choose an I-squared set for other scales.",
+    x$case$note,
+    "Choose a method before viewing p-values. App: https://pbiasmethods-evidence.share.connect.posit.cloud/",
     if (!is.null(x$decision_rule) && length(x$decision_rule$marked_methods) > 0) {
-      "*** marks the method recommended by the practical decision rule for the observed setting."
+      "*** marks a feasible recommendation from the selected result set; it need not be first in a cell-specific ranking."
     } else {
       ""
     },
@@ -408,7 +433,7 @@ print.pbias_result <- function(x, digits = 3, ...) {
     return(invisible(NULL))
   }
   
-  work <- as.data.frame(tab, stringsAsFactors = FALSE, check.names = FALSE)
+  work <- as.data.frame(tab[, setdiff(names(tab), "Note"), drop = FALSE], stringsAsFactors = FALSE, check.names = FALSE)
   for (nm in names(work)) {
     work[[nm]] <- as.character(work[[nm]])
     work[[nm]][is.na(work[[nm]])] <- ""
@@ -505,7 +530,7 @@ print.pbias_result <- function(x, digits = 3, ...) {
     return("unavailable")
   }
   if (is.na(case$code)) {
-    return(paste0("unavailable; K=", case$n_studies, "; I2 unavailable"))
+    return(paste0("unavailable; K=", case$n_studies, "; ", case$note))
   }
   paste0(
     case$code,

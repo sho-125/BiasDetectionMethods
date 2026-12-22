@@ -4,11 +4,14 @@
 \alias{pbias_sample_data}
 \title{Load packaged sample data}
 \usage{
-pbias_sample_data(which = 1)
+pbias_sample_data(which = 1, k = NULL)
 }
 \arguments{
 \item{which}{Which sample dataset to load. Use \code{1}, \code{2},
 \code{"SampleData1"}, \code{"SampleData2"}, or \code{"all"}.}
+
+\item{k}{Optional app example size: 10, 50 or 100 studies. Supply either k
+or which. The saved app examples are identical to the revised Shiny app.}
 }
 \value{
 A sample-data object, or a named list of sample-data objects when
@@ -20,6 +23,7 @@ Loads one of the sample datasets from \code{inst/extdata}. Use
 \code{SampleData2.RData}, or \code{which = "all"} to load both.
 }
 \examples{
+app_example <- pbias_sample_data(k = 50)
 sample_data1 <- pbias_sample_data(1)
 sample_data2 <- pbias_sample_data(2)
 

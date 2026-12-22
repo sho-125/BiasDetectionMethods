@@ -1,211 +1,138 @@
 # pbiasr
 
-`pbiasr` is a lightweight source package that wraps the 21 publication-bias methods described in the uploaded paper and code.
-
-## Main design
-
-- **Required input:** `yi` and `sei`
-- **Optional input:** `obs`
-- **Main function:** `pbias_table()`
-- **Sample data:** `pbias_sample_data()`
-- **Default sorting:** `Logit Distance` ranking for the detected paper case
-
-The package returns publication-bias test results only:
-
-1. `bias_summary`: raw one-row-per-method publication-bias results
-2. `publication_table`: formatted four-column display table sorted by the selected metric
-3. `case`: paper case based on number of studies and I-squared
-4. `interpretation`: short interpretation text for the publication-bias tests
-5. `meta`: run metadata
-
-Estimated effects and model-parameter estimates are not reported in the returned object or console output.
-
-## Paper case and ranking
-
-`pbias_table()` fits a baseline random-effects model internally to estimate I-squared for case assignment only. It does not report the estimated effect.
-
-The paper case is defined by:
-
-| Code | Number of studies |
-|---|---|
-| S | `K <= 10` |
-| M | `10 < K <= 100` |
-| L | `K > 100` |
-
-and:
-
-| Code | I-squared |
-|---|---|
-| S | `I2 < 0.29` |
-| M | `0.29 <= I2 < 0.60` |
-| L | `I2 >= 0.60` |
-
-For example, `ML` means medium-sized meta-analysis with large heterogeneity. The performance values are bundled with the package and come from **OUR PUBLICATION BIAS** paper.
-
-## Important note about input requirements
-
-Your uploaded code implements EGGER4 / EGGER5 via `MAIVE` and `FATIV`. Those methods use `obs` (a sample-size proxy). Because of that, **it is not possible to run all 21 methods from effect size and standard error alone**. In this package:
-
-- methods that need only `yi` and `sei` run directly
-- EGGER4 / EGGER5 run only when `obs` is supplied
-- otherwise they return `NA` with a clear status message
-
-## Installation
-
-Install the current release from GitHub:
+Run 21 publication-bias tests and compare them with the same simulation results
+used by the [Shiny app](https://pbiasmethods-evidence.share.connect.posit.cloud/).
+The GitHub repository is named **BiasDetectionMethods**; it installs the R package
+named **pbiasr**.
 
 ```r
 remotes::install_github("sho-125/BiasDetectionMethods")
-```
-
-From an unpacked source folder:
-
-```r
-remotes::install_local("pbiasr")
-```
-
-Or from a local tarball:
-
-```r
-install.packages("pbiasr_0.4.1.tar.gz", repos = NULL, type = "source")
-```
-
-## Example
-
-```r
 library(pbiasr)
 
-sample_data1 <- pbias_sample_data(1)
-str(sample_data1)
-
-out1 <- pbias_table(
-  yi = sample_data1$eff,
-  sei = sample_data1$se,
-  obs = sample_data1$obs
-)
-
-print(out1)
+d <- pbias_sample_data(k = 50)  # same 50-study example as the app
+x <- pbias_table(d$eff, d$se, obs = d$obs)
+print(x)
+x$decision_rule
 ```
 
-Second sample dataset:
+## Result sets and the default
+
+Version 0.5.0 defaults to **Size x Tau (Carter)**. All rankings use All Censoring /
+All QRP. Censoring means publication selection; QRP means questionable research
+practices. The saved simulation data classify a condition as biased if either
+Censoring or QRP is present.
+
+| `result_set` | Label | Conditions | K range | Heterogeneity cell cutoffs |
+|---|---|---:|---|---|
+| `"tau_carter"` | Size x Tau (Carter), default | 432 | 10–100 | 0.126, 0.249 |
+| `"tau_extended"` | Size x Tau (Extended) | 864 | 5–800 | 0.13, 0.23 |
+| `"i2_carter"` | Size x I2 (Carter) | 432 | 10–100 | 0.370, 0.695 |
+| `"i2_extended"` | Size x I2 (Extended) | 864 | 5–800 | 0.33, 0.73 |
+
+Carter covers K = 10, 30, 60 and 100. Extended also includes K = 5, 200, 400 and
+800; it includes the Carter conditions. Size categories are defined separately
+within heterogeneity groups, exactly as in the app's analysis scripts.
+
+Tau cutoffs assume standardized mean differences in **Cohen's d units**. Select
+an I-squared result set for log odds ratios, Fisher's z or other effect-size
+scales. Carter tau groups use tau specified in the simulations; the user's ML
+estimate is a proxy. Its estimation uncertainty is not incorporated in the lookup.
 
 ```r
-sample_data2 <- pbias_sample_data(2)
-str(sample_data2)
+pbias_guidance()  # the three-row Carter tau recommendation table
+pbias_guidance("i2_extended")
 
-out2 <- pbias_table(
-  yi = sample_data2$eff,
-  sei = sample_data2$se,
-  obs = sample_data2$obs
-)
+# Choose another set when fitting:
+y <- pbias_table(d$eff, d$se, obs = d$obs, result_set = "i2_extended")
 
-print(out2)
+# Or change the set/metric without refitting any of the 21 tests:
+y <- pbias_rerank(x, result_set = "i2_extended",
+                  ranking_metric = "balanced_accuracy")
+identical(x$bias_summary, y$bias_summary)  # TRUE
 ```
 
-Or load both sample datasets at once:
+App aliases `tau_ori`, `tau`, `i2_ori` and `i2` are accepted. For the previous
+Extended I-squared recommendation, choose `result_set = "i2_extended"` explicitly;
+its size/heterogeneity cells now follow the app's 0.33/0.73 definitions rather
+than the older package's 0.29/0.60 grouping.
 
-```r
-samples <- pbias_sample_data("all")
-names(samples)
+## Recommendations and interpretation
+
+`***` follows the **selected result set's recommendation**, not the first row
+of a cell-specific ranking. A marked primary must return a valid p-value and
+meet the matching cell's saved 90% applicability/convergence threshold. If no
+primary qualifies, a valid eligible alternative is marked. Outside the design's
+K range, tests are reported but performance rankings and markers are unavailable.
+
+The Extended I-squared reference recommendation still splits at I2 = 0.60; its
+display cells split at 0.33 and 0.73. The other three tables are compact descriptive
+performance summaries, not independently validated decision rules.
+
+- `bias_summary` retains numeric p-values, status and notes for all 21 methods.
+- `publication_table` includes Method, P-value, Balanced Accuracy, Logit Distance,
+  a bias-decision flag and notes. Unranked methods retain their p-values but have
+  blank decision flags; unavailable p-values also have no decision flag.
+- `case` reports the matching cell, estimated tau and I-squared, and boundaries.
+- `decision_rule` gives primary/alternative recommendations and marked methods.
+- `meta` records the result set, ranking metric and heterogeneity used for matching.
+
+Effect-size estimates are not reported. `obs` is optional but needed by EGGER4 /
+EGGER5; without it those methods return explicit unavailable results.
+Choose a method before inspecting p-values: selecting the smallest of 21 p-values
+can produce misleading evidence even when the data were generated without bias.
+Changing a result set does not change test p-values.
+
+## Performance measures
+
+The four bundled result sets are the app's saved simulation summaries. Balanced
+Accuracy is `(TPR + TNR) / 2`. Distance averages condition-level logits:
+
+```
+Distance = 0.5 * mean_B(logit(r*[j])) + 0.5 * mean_U(logit(a*[j]))
+logit(p) = log(p / (1 - p))
 ```
 
+For biased conditions B, `r[j]` is the rejection rate among valid replications;
+for unbiased conditions U, `a[j] = 1 - r[j]`. The saved analysis replaces missing
+condition-level rates by zero and clips rates to `[0.0005, 0.9995]` before taking
+logits. This differs from taking the logit of the displayed average TPR/FPR.
+Missing-result penalties and the averaging order can produce negative Distance
+with high Balanced Accuracy. One logit unit is the difference between rates of
+50% and about 73%.
 
-The printed publication-bias table follows this interpretation:
-
-- **Null hypothesis:** no publication bias
-- **Rejection:** the method detects the existence of publication bias
-- **Estimated p-value:** calculated from the user's meta-analysis data
-- **Balanced Accuracy:** based on the corresponding results from **OUR PUBLICATION BIAS** paper
-- If a method cannot be run, `P-value` shows a short status such as `requires obs`, `n/a`, or `failed`.
-- `Unranked*` in the Balanced Accuracy column means the estimator did not meet the applicability/convergence criteria for that paper case.
-
-The printed note also points users to the interactive Shiny app:
-
-```text
-https://pbiasmethods.shinyapps.io/main/
-```
-
-## Returned object
-
-`pbias_table()` returns an object of class `pbias_result` with:
-
-- `bias_summary`
-- `publication_table` (Method / P-value / Balanced Accuracy / Logit Distance)
-- `case`
-- `interpretation`
-- `meta`
-
-`pbias_sample_data(1)` loads `SampleData1.RData`, `pbias_sample_data(2)` loads `SampleData2.RData`, and `pbias_sample_data("all")` loads both bundled sample datasets from `inst/extdata`.
-
-## Method mapping
-
-| Paper label | Code label in package |
-|---|---|
-| BEGG | `Begg` |
-| EGGER1 | `FE` |
-| EGGER2 | `RE` |
-| EGGER3 | `WLS` |
-| EGGER4 | `MAIVE Type I` |
-| EGGER5 | `MAIVE Type II` |
-| EK | `EK` |
-| SKEW1 | `SKEWNESS` |
-| SKEW2 | `SKEWCombined` |
-| PSM3 | `3PSM` |
-| PSM4 | `4PSM` |
-| AK1 | `AK1` |
-| AK2 | `AK2` |
-| PUNIF | `Puniform` |
-| TES | `TES` |
-| PSST | `PSST` |
-| TESS | `TESS` |
-| CALI05 | `Caliper05` |
-| CALI10 | `Caliper10` |
-| CALI15 | `Caliper15` |
-| CALI20 | `Caliper20` |
-
-## Numerical corrections in 0.2.9
-
-- AK1 and AK2 convert the minimized negative log-likelihood back to a log-likelihood before computing `2 * (logLik_selected - logLik_no_selection)`. AK1 uses 1 degree of freedom and AK2 uses 3, matching the supplied simulation implementation.
-- AK coefficient p-values use Student t tail probabilities. Hessian standard errors use the square roots of the covariance diagonal, avoiding square roots of negative off-diagonal entries. Invalid fits and missing selection intervals are reported explicitly.
-- Constant standard errors do not yield valid Egger slope tests. Constant sample sizes are marked unavailable for MAIVE/FATIV. Invalid p-values are reported as unavailable rather than successful results.
-- Internal selection-model coefficient p-values use two-sided normal tails. This does not change their publication-bias likelihood-ratio tests.
-
-The default sort is Logit Distance. Use `ranking_metric = "balanced_accuracy"` to sort by Balanced Accuracy instead. The reference I-squared decision rule is based on the Size x I2 (Extended) simulation results.
-
-TES uses the reference right-tail alpha of 0.025 when `alpha = 0.05`. Default caliper windows reproduce the literal 1.96-centered boundaries in the simulation code (for example CALI05 uses 1.86-1.96 and 1.96-2.06), including the five-observation applicability rule.
-
-
-## Closest individual simulation conditions (0.4.1)
+## Closest individual simulation conditions
 
 ```r
 near <- pbias_closest(k = 65, tau = 0.2)
-near                       # a readable summary of the matched conditions
-near$summary               # mean Balanced Accuracy across matches, sorted
-near$performance           # all 21 methods for each match, as numeric data
-near$matches               # the full experimental settings
+near$matches
+near$summary
 
-# If your heterogeneity estimate is a variance, convert it to tau:
-pbias_closest(k = 65, tau = sqrt(0.04), censoring = "all")
+# Filter independently by QRP and Censoring:
+near <- pbias_closest(65, 0.2, qrp = "without", censoring = "with")
 
-# Restrict to the original design and medium/high p-hacking:
-pbias_closest(k = 30, tau = 0.2, design = "original", qrp = "with")
+# Carter subset; original remains a supported alias:
+near <- pbias_closest(65, 0.2, design = "carter")
 ```
 
-The defaults are **Extended / QRP All / Censoring All**. Matching searches all **864 individual conditions**, or 432 under Original. Each full K / true-effect / population-tau / QRP / Censoring condition retains its own mean estimated tau. There is no pooling across Censoring or QRP levels before matching.
+Closest matching retains **Extended / All QRP / All Censoring** defaults, as in
+the app. It searches all eligible individual conditions: exact or bracketing K,
+then exact or immediately bracketing mean estimated tau. All ties are retained.
+QRP/Censoring levels are not pooled before selection. Matches can omit selected
+bias types because closeness in tau determines the selection.
 
-K is matched first: exact K, or nearest lower/upper K. Within each selected K, the immediately lower and upper mean estimated tau are selected. Exact matches take priority; ties are retained. For K=65 and tau=0.2, this searches 108 conditions at K=60 and 108 at K=100, then selects four individual conditions.
+Mean tau and mean tau-squared average valid replications separately. `tau` is a
+standard deviation; use `sqrt(tau2)` for an estimated variance. Biased conditions
+provide TPR and unbiased conditions provide FPR; post-selection Balanced Accuracy
+weights the two classes equally and requires valid rates in all contributing
+matches. The summary is a descriptive neighbour comparison, not individual-case BA.
 
-QRP and Censoring filters independently accept `without` (none), `with` (medium/high) and `all`. Mean tau and mean tau-squared average valid simulation replications within each condition. The latter is the mean estimated variance, not squared mean tau. `matches$n_tau` records the valid count.
+## Sample data and resources
 
-```r
-near <- pbias_closest(65, 0.2, qrp = "all", censoring = "all")
-near$matches     # four separate neighbours, with explicit QRP/Censoring labels and full settings
-near$performance # 21 methods per condition: TPR or FPR and applicability
-near$summary     # descriptive performance AFTER selecting neighbours
-```
+`pbias_sample_data(k = 10)`, `k = 50` or `k = 100` return the fixed app examples.
+Legacy `pbias_sample_data(1)`, `(2)`, `"SampleData1"`, `"SampleData2"` and `"all"`
+retain the original packaged examples for compatibility. Supply either `k` or
+`which`, not both.
 
-A condition is biased when QRP or Censoring is medium/high. A biased condition supplies TPR; an unbiased condition supplies FPR. Individual-condition BA is unavailable. After selecting neighbours, summary mean TPR averages the biased conditions' rates and mean FPR averages the unbiased conditions' rates. **BA = (mean TPR + 1 - mean FPR) / 2**. Each class gets half the weight, and conditions within a class receive equal weight. Both classes and a valid rate in every selected condition are required; missing results are not filled with zero. This describes the selected simulation neighbours and is not an interpolated prediction for the user's meta-analysis. Applicability and missing-result coverage are retained.
-
-If only one class is selected, BA remains `NA` and mean rejection rates remain available. Hover and CSV exports identify every condition's QRP/Censoring levels and its TPR/FPR contribution. Low applicability is flagged separately. The Shiny app uses this same package function.
-
-`pooling = "none"` is the only supported selection mode; older requests for `pooling = "publication_bias"` fail clearly rather than silently changing the search. The legacy `universe` filter is still supported. Raw test corrections from 0.2.9 remain in place.
+The [OSF archive](https://osf.io/tvryp) contains the study's data and code. The
+package is MIT licensed; consult the archive for data reuse terms. Paper and
+methods references are available in the app's Methods guide.
